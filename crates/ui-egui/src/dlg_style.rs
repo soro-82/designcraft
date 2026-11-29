@@ -51,12 +51,12 @@ pub fn is_styled(id: &str) -> bool {
 /// Whether a converted dialog is being drawn. The shared helpers (`check`, `combo`, number
 /// fields) read it to draw themselves in this design language.
 pub fn active(ctx: &egui::Context) -> bool {
-    ctx.data(|d| d.get_temp::<bool>(egui::Id::new("dlg_style_active")).unwrap_or(false))
+    ctx.data(|d| d.get_temp::<bool>(egui::Id::unique("dlg_style_active")).unwrap_or(false))
 }
 
 /// Marks a converted dialog as being drawn (or done).
 pub fn set_active(ctx: &egui::Context, on: bool) {
-    ctx.data_mut(|d| d.insert_temp(egui::Id::new("dlg_style_active"), on));
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique("dlg_style_active"), on));
 }
 
 /// Gives the egui widgets inside a converted dialog the new look, so a dialog needs no per-widget
@@ -142,7 +142,8 @@ pub fn frame(ctx: &egui::Context) -> egui::Frame {
 /// and a drag area over the whole bar. Returns true when the close mark was clicked.
 pub fn title_bar(ui: &mut Ui, title: &str, width: f32, rtl: bool, instance: egui::Id) -> bool {
     let d = tokens(ui.ctx());
-    let (bar, _) = ui.allocate_exact_size(vec2(width, TITLE_H), Sense::hover());
+    let (bar, bar_resp) = ui.allocate_exact_size(vec2(width, TITLE_H), Sense::hover());
+    bar_resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, title));
     let top = CornerRadius { nw: FRAME_RADIUS, ne: FRAME_RADIUS, sw: 0, se: 0 };
     ui.painter().rect_filled(bar, top, d.title_bar);
     let (anchor, x) = if rtl { (Align2::RIGHT_CENTER, bar.max.x - 19.0) } else { (Align2::LEFT_CENTER, bar.min.x + 19.0) };
@@ -157,14 +158,15 @@ pub fn title_bar(ui: &mut Ui, title: &str, width: f32, rtl: bool, instance: egui
     let stroke = Stroke::new(1.5, color);
     ui.painter().line_segment([c + vec2(-4.5, -4.5), c + vec2(4.5, 4.5)], stroke);
     ui.painter().line_segment([c + vec2(-4.5, 4.5), c + vec2(4.5, -4.5)], stroke);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Close"));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Close"));
     resp.clicked()
 }
 
 /// A row label (12 pt, muted), vertically centred in a 25 pt row and `LABEL_COL_W` wide.
 pub fn row_label(ui: &mut Ui, text: &str) {
     let d = tokens(ui.ctx());
-    let (r, _) = ui.allocate_exact_size(vec2(LABEL_COL_W, CONTROL_H), Sense::hover());
+    let (r, resp) = ui.allocate_exact_size(vec2(LABEL_COL_W, CONTROL_H), Sense::hover());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
     let rtl = ui.layout().prefer_right_to_left();
     let (anchor, x) = if rtl { (Align2::RIGHT_CENTER, r.max.x) } else { (Align2::LEFT_CENTER, r.min.x) };
     crate::rtl::paint(ui.painter(), pos2(x, r.center().y), anchor, text, text_font(), d.label);
@@ -173,7 +175,8 @@ pub fn row_label(ui: &mut Ui, text: &str) {
 /// A column caption above a group of fields (12 pt, muted).
 pub fn caption(ui: &mut Ui, text: &str, width: f32) {
     let d = tokens(ui.ctx());
-    let (r, _) = ui.allocate_exact_size(vec2(width, 17.0), Sense::hover());
+    let (r, resp) = ui.allocate_exact_size(vec2(width, 17.0), Sense::hover());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
     crate::rtl::paint(ui.painter(), r.left_center(), Align2::LEFT_CENTER, text, text_font(), d.label);
 }
 
@@ -188,6 +191,8 @@ pub enum ButtonKind {
 /// A 25 pt button, at least `min_width` wide and wide enough for its label.
 pub fn button(ui: &mut Ui, label: &str, kind: ButtonKind, min_width: f32) -> Response {
     let d = tokens(ui.ctx());
+    // Assistive technology gets the label as given; the button draws it trimmed.
+    let named = label;
     let label = label.trim();
     let enabled = ui.is_enabled();
     let galley = crate::rtl::plain(ui.ctx(), label, strong_font(), d.text);
@@ -222,7 +227,7 @@ pub fn button(ui: &mut Ui, label: &str, kind: ButtonKind, min_width: f32) -> Res
         ui.painter().rect_stroke(r, radius(), Stroke::new(1.0, c), StrokeKind::Inside);
     }
     crate::rtl::paint(ui.painter(), r.center(), Align2::CENTER_CENTER, label, strong_font(), text);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, named));
     resp
 }
 
@@ -250,7 +255,7 @@ fn toggle_button_sized(ui: &mut Ui, label: &str, selected: bool, pad: f32, min_w
         ui.painter().rect_stroke(r, radius(), Stroke::new(1.0, d.accent), StrokeKind::Inside);
     }
     crate::rtl::paint(ui.painter(), r.center(), Align2::CENTER_CENTER, label, text_font(), if enabled { d.text } else { d.text_disabled });
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, enabled, selected, label));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, selected, label));
     resp
 }
 
@@ -268,7 +273,7 @@ pub fn category_item(ui: &mut Ui, label: &str, selected: bool, width: f32) -> Re
     }
     let pos = pos2(r.min.x + CATEGORY_PAD, r.min.y + 4.0);
     ui.painter().galley(pos, galley, d.text);
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, label));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, label));
     resp
 }
 
@@ -285,7 +290,7 @@ pub fn list_item(ui: &mut Ui, label: &str, selected: bool) -> Response {
         ui.painter().rect_stroke(r, radius(), Stroke::new(1.0, d.accent), StrokeKind::Inside);
     }
     crate::rtl::paint(ui.painter(), pos2(r.min.x + CATEGORY_PAD, r.center().y), Align2::LEFT_CENTER, label, text_font(), d.text);
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, label));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, label));
     resp
 }
 
@@ -321,7 +326,7 @@ pub fn switch(ui: &mut Ui, on: &mut bool, mixed: bool, caption: &str) -> Respons
         crate::rtl::paint(ui.painter(), pos2(track.max.x + CAPTION_GAP, r.center().y), Align2::LEFT_CENTER, caption, text_font(), d.label);
     }
     let on_now = *on && !mixed;
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, enabled, on_now, caption));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, enabled, on_now, caption));
     resp
 }
 
@@ -359,7 +364,7 @@ pub fn checkbox(ui: &mut Ui, on: &mut bool, mixed: bool, caption: &str) -> Respo
         crate::rtl::paint(ui.painter(), pos2(b.max.x + 9.0, r.center().y), Align2::LEFT_CENTER, caption, text_font(), d.label);
     }
     let on_now = *on && !mixed;
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, enabled, on_now, caption));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, enabled, on_now, caption));
     resp
 }
 
@@ -382,7 +387,7 @@ pub fn radio(ui: &mut Ui, selected: bool, caption: &str) -> Response {
     if !caption.is_empty() {
         crate::rtl::paint(ui.painter(), pos2(well.max.x + 9.0, r.center().y), Align2::LEFT_CENTER, caption, text_font(), d.label);
     }
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::RadioButton, enabled, selected, caption));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, enabled, selected, caption));
     resp
 }
 
@@ -406,14 +411,26 @@ pub fn dropdown(ui: &mut Ui, text: &str, width: f32, open: bool) -> Response {
         vec![c + vec2(-4.0, a), c + vec2(0.0, b), c + vec2(4.0, a)],
         Stroke::new(1.0, if enabled { d.label } else { d.text_disabled }),
     ));
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, enabled, text));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, enabled, text));
     resp
 }
 
 /// A dropdown that lists `items` (rows of 25 pt, the chosen one marked with a green dot) and
 /// returns the index picked.
 pub fn dropdown_list(ui: &mut Ui, id_salt: &str, text: &str, width: f32, items: &[String], current: Option<usize>) -> Option<usize> {
-    let id = ui.id().with(("dlg_dropdown", id_salt));
+    dropdown_list_response(ui, id_salt, text, width, items, current).1
+}
+
+/// [`dropdown_list`], and the dropdown's own response (to name it for assistive technology).
+pub fn dropdown_list_response(
+    ui: &mut Ui,
+    id_salt: &str,
+    text: &str,
+    width: f32,
+    items: &[String],
+    current: Option<usize>,
+) -> (egui::Response, Option<usize>) {
+    let id = ui.scope_id().with(("dlg_dropdown", id_salt));
     let open = egui::Popup::is_id_open(ui.ctx(), id.with("popup"));
     let resp = dropdown(ui, text, width, open);
     let mut picked = None;
@@ -433,14 +450,14 @@ pub fn dropdown_list(ui: &mut Ui, id_salt: &str, text: &str, width: f32, items: 
                 if current == Some(i) {
                     ui.painter().circle_filled(pos2(r.max.x - 14.0, r.center().y), 3.5, d.accent);
                 }
-                row.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, current == Some(i), it));
+                row.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, current == Some(i), it));
                 if row.clicked() {
                     picked = Some(i);
                     ui.close();
                 }
             }
         });
-    picked
+    (resp, picked)
 }
 
 /// The ⌃⌄ pill beside a number field. Returns +1 (up) or −1 (down) when a half was clicked.
@@ -499,7 +516,8 @@ mod tests {
 
     fn run(ctx: &egui::Context, events: Vec<egui::Event>, f: &mut dyn FnMut(&mut Ui)) {
         let raw = egui::RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 200.0))), events, ..Default::default() };
-        let _ = ctx.run_ui(raw, |ui| f(ui));
+        // 0.37's TexturesDelta panics if dropped unapplied; these tests only inspect the widgets.
+        ctx.run_ui(raw, |ui| f(ui)).textures_delta.clear();
     }
 
     fn click_at(p: egui::Pos2) -> Vec<egui::Event> {
@@ -582,10 +600,10 @@ mod tests {
         let mut got = Vec::new();
         for (events, expect) in [(click_at(pos2(10.0, 5.0)), 1.0), (click_at(pos2(10.0, 20.0)), -1.0)] {
             run(&ctx, vec![], &mut |ui| {
-                stepper(ui, rect, egui::Id::new("st"), true);
+                stepper(ui, rect, egui::Id::unique("st"), true);
             });
             run(&ctx, events, &mut |ui| {
-                if let Some(v) = stepper(ui, rect, egui::Id::new("st"), true) {
+                if let Some(v) = stepper(ui, rect, egui::Id::unique("st"), true) {
                     got.push((v, expect));
                 }
             });
